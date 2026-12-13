@@ -1,75 +1,105 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>github vibe check</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vibe Check — GitHub profile readouts</title>
+  <meta name="description" content="Enter any public GitHub handle to score 12 months of commits, stars, merged PRs, and streaks.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#18191b">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Top Navigation Controls: Theme Toggle & Sound Toggle -->
-  <div class="top-controls">
-    <button id="sound-toggle" class="control-btn sound-toggle" aria-label="Toggle audio effects" type="button">
-      <span id="sound-icon">🔊</span>
-    </button>
-    <button id="theme-toggle" class="control-btn theme-toggle" aria-label="Toggle dark/light theme" type="button">
-      <span id="theme-icon">🌙</span>
-    </button>
-  </div>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#screen-landing" id="nav-brand-link">
+        <svg class="brand__mark" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 5.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/>
+        </svg>
+        <span class="brand__name">Vibe Check</span>
+      </a>
 
-  <div class="app-wrapper">
-    <!-- Screen 1: Landing -->
+      <div class="topbar__actions">
+        <button id="sound-toggle" class="icon-btn" aria-label="Toggle audio effects" type="button">
+          <span id="sound-icon" aria-hidden="true"></span>
+        </button>
+        <button id="theme-toggle" class="icon-btn" aria-label="Toggle dark and light theme" type="button">
+          <span id="theme-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <!-- Screen 1: Minimal Landing -->
     <section id="screen-landing" class="screen screen-landing">
-      <div class="landing-content">
-        <h1 class="landing-title gradient-text">github vibe check</h1>
-        <p class="landing-subtitle">drop your github id, get read.</p>
+      <div class="landing-center">
+        <h1 class="hero-title">Check any GitHub profile</h1>
+        <p class="hero-lead">Public commits, stars, streaks, and a readout in seconds.</p>
 
         <form id="vibe-form" class="landing-form" autocomplete="off" novalidate>
-          <div class="input-wrapper">
+          <label class="sr-only" for="username-input">GitHub username or profile URL</label>
+          <div class="command-bar">
             <input
               type="text"
               id="username-input"
               class="vibe-input"
-              placeholder="github username or profile url"
+              placeholder="github.com/username or @handle"
               spellcheck="false"
               autocorrect="off"
               autocapitalize="none"
               required
-            />
+            >
+            <button type="submit" id="submit-btn" class="btn btn-primary">
+              <span>Check vibe</span>
+              <svg class="btn-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <path d="M2 7h9.5M8 3.5 11.5 7 8 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
           </div>
-          <button type="submit" id="submit-btn" class="btn btn-gradient">
-            check my vibe
-          </button>
         </form>
 
-        <!-- Funny Error & Retry Banner (Edge Cases) -->
-        <div id="error-banner" class="error-banner vibe-card" hidden>
-          <p id="error-message" class="error-message"></p>
-          <button id="retry-btn" class="btn btn-secondary btn-sm" type="button">
-            retry 🔄
+        <div class="landing-subaction">
+          <button type="button" id="hero-compare-btn" class="btn btn-battle" data-open-compare>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/>
+              <line x1="13" y1="19" x2="19" y2="13"/>
+              <line x1="16" y1="16" x2="20" y2="20"/>
+              <line x1="19" y1="21" x2="21" y2="19"/>
+              <polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/>
+              <line x1="5" y1="14" x2="9" y2="18"/>
+              <line x1="7" y1="17" x2="4" y2="20"/>
+              <line x1="3" y1="19" x2="5" y2="21"/>
+            </svg>
+            <span>Battle 2 GitHub IDs</span>
           </button>
+        </div>
+
+        <div id="error-banner" class="error-banner" hidden>
+          <p id="error-message" class="error-message"></p>
+          <button id="retry-btn" class="btn btn-secondary btn-sm" type="button">Retry</button>
         </div>
       </div>
     </section>
 
-    <!-- Screen 2: Loading (Clean Animated Loading Screen) -->
+    <!-- Screen 2: Loading -->
     <section id="screen-loading" class="screen screen-loading" hidden>
       <div class="loading-content">
-        <div class="loading-blob"></div>
+        <div class="loading-ring" aria-hidden="true"></div>
         <p id="loading-line" class="loading-text">stalking your commits...</p>
       </div>
     </section>
 
-    <!-- Screen 3: Result (Top to bottom per Spec) -->
+    <!-- Screen 3: Result -->
     <section id="screen-result" class="screen screen-result" hidden>
       <div id="result-container" class="result-container">
-        <!-- 1. Profile Card -->
         <div id="profile-card" class="vibe-card profile-card">
           <div class="profile-avatar-box">
-            <img id="profile-avatar" class="profile-avatar" src="" alt="Avatar" />
+            <img id="profile-avatar" class="profile-avatar" src="" alt="Avatar">
             <div id="profile-avatar-fallback" class="profile-avatar-fallback"></div>
           </div>
           <div class="profile-info">
@@ -82,23 +112,15 @@
           </div>
         </div>
 
-        <!-- 2. Dev Title & Vibe Score Ring Card with Aura & Archetype (Sections 4 & 6) -->
         <div id="title-score-card" class="vibe-card title-score-card">
           <div class="score-header">
             <div class="score-ring-container">
               <svg class="score-ring-svg" viewBox="0 0 100 100">
-                <defs>
-                  <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#A78BFA" />
-                    <stop offset="50%" stop-color="#F472B6" />
-                    <stop offset="100%" stop-color="#FB923C" />
-                  </linearGradient>
-                </defs>
                 <circle class="score-ring-bg" cx="50" cy="50" r="42" />
                 <circle id="score-ring-circle" class="score-ring-progress" cx="50" cy="50" r="42" />
               </svg>
               <div class="score-ring-inner">
-                <span id="score-number" class="score-number gradient-text">0</span>
+                <span id="score-number" class="score-number">0</span>
               </div>
             </div>
             <div class="score-meta">
@@ -110,13 +132,12 @@
               <p id="archetype-mix-line" class="archetype-mix-line">100% Mystery</p>
             </div>
           </div>
-          <h2 id="dev-title" class="dev-title gradient-text">Quiet Builder</h2>
+          <h2 id="dev-title" class="dev-title">Quiet Builder</h2>
         </div>
 
-        <!-- 3. Reaction Text with Typing Effect -->
         <div id="reaction-card" class="vibe-card reaction-card">
           <div class="reaction-card-header">
-            <span class="reaction-tag">developer readout 💬</span>
+            <span class="reaction-tag">developer readout</span>
             <span class="skip-tap-hint">tap to skip</span>
           </div>
           <div id="typing-bubble" class="typing-bubble" hidden>
@@ -125,139 +146,82 @@
           <div id="reaction-lines" class="reaction-lines"></div>
         </div>
 
-        <!-- 4. Stats Row -->
         <div id="stats-grid" class="vibe-card stats-grid">
-          <div class="stat-item">
-            <span id="stat-repos" class="stat-number">0</span>
-            <span class="stat-label">repos</span>
-          </div>
-          <div class="stat-item">
-            <span id="stat-stars" class="stat-number">0</span>
-            <span class="stat-label">stars</span>
-          </div>
-          <div class="stat-item">
-            <span id="stat-commits" class="stat-number">0</span>
-            <span class="stat-label">commits</span>
-          </div>
-          <div class="stat-item">
-            <span id="stat-prs" class="stat-number">0</span>
-            <span class="stat-label">prs</span>
-          </div>
-          <div class="stat-item">
-            <span id="stat-followers" class="stat-number">0</span>
-            <span class="stat-label">followers</span>
-          </div>
-          <div class="stat-item">
-            <span id="stat-streak" class="stat-number">0</span>
-            <span class="stat-label">streak</span>
-          </div>
+          <div class="stat-item"><span id="stat-repos" class="stat-number">0</span><span class="stat-label">repos</span></div>
+          <div class="stat-item"><span id="stat-stars" class="stat-number">0</span><span class="stat-label">stars</span></div>
+          <div class="stat-item"><span id="stat-commits" class="stat-number">0</span><span class="stat-label">commits</span></div>
+          <div class="stat-item"><span id="stat-prs" class="stat-number">0</span><span class="stat-label">prs</span></div>
+          <div class="stat-item"><span id="stat-followers" class="stat-number">0</span><span class="stat-label">followers</span></div>
+          <div class="stat-item"><span id="stat-streak" class="stat-number">0</span><span class="stat-label">streak</span></div>
         </div>
 
-        <!-- 5. Language Bar (top 4 languages, colored) -->
         <div id="language-card" class="vibe-card language-card">
-          <h3 class="card-subtitle">top languages ⚡</h3>
+          <h3 class="card-subtitle">top languages</h3>
           <div id="language-bar" class="language-bar"></div>
           <div id="language-legend" class="language-legend"></div>
         </div>
 
-        <!-- 6. Contribution Heatmap (last 12 months, mini size) -->
         <div id="heatmap-card" class="vibe-card heatmap-card">
-          <h3 class="card-subtitle">activity heatmap (12 mos) 📅</h3>
+          <h3 class="card-subtitle">activity heatmap (12 mos)</h3>
           <div class="heatmap-scroll-wrapper">
             <div id="heatmap-chart" class="heatmap-chart"></div>
           </div>
         </div>
 
-        <!-- 7. Top 2 Repos -->
         <div id="top-repos-card" class="vibe-card top-repos-card">
-          <h3 class="card-subtitle">top repositories 📦</h3>
+          <h3 class="card-subtitle">top repositories</h3>
           <div id="repos-list" class="repos-list"></div>
         </div>
 
-        <!-- 8. Badges: small pills (max 4) -->
         <div id="badges-container" class="badges-container"></div>
 
-        <!-- 9. One-line verdict in quotes -->
         <div id="verdict-card" class="vibe-card verdict-card">
           <p id="verdict-text" class="verdict-text"></p>
         </div>
 
-        <!-- Daily Vibe Prediction (Section 6) -->
         <div id="daily-vibe-card" class="vibe-card daily-vibe-card">
           <div class="daily-vibe-header">
-            <span class="daily-vibe-icon">🔮</span>
             <span class="daily-vibe-title">today's vibe prediction</span>
           </div>
           <p id="daily-vibe-text" class="daily-vibe-text"></p>
         </div>
 
-        <!-- 10. Buttons: try another, share, compare -->
         <div class="action-buttons">
           <div class="action-buttons-row">
-            <button id="share-btn" class="btn btn-gradient" type="button">
-              share vibe 📸
-            </button>
-            <button id="compare-btn" class="btn btn-secondary" type="button">
-              compare ⚔️
-            </button>
+            <button id="share-btn" class="btn btn-primary" type="button">Share vibe</button>
+            <button id="compare-btn" class="btn btn-secondary" type="button">Compare</button>
           </div>
-          <button id="try-another-btn" class="btn btn-secondary" type="button">
-            try another
-          </button>
+          <button id="try-another-btn" class="btn btn-secondary" type="button">Try another</button>
         </div>
       </div>
     </section>
 
-    <!-- Screen 4: Upgraded Vibe Battle (Sections 6 & 7) -->
+    <!-- Screen 4: Vibe Battle -->
     <section id="screen-compare" class="screen screen-compare" hidden>
       <div class="compare-content">
-        <h2 class="landing-title gradient-text">vibe battle</h2>
-        <p class="landing-subtitle">two devs enter. one vibe wins.</p>
+        <h2 class="compare-title">Vibe battle</h2>
+        <p class="compare-subtitle">Two GitHub handles enter. Higher score wins; ties break on aura.</p>
 
         <form id="compare-form" class="compare-form" autocomplete="off" novalidate>
           <div class="compare-inputs-grid">
-            <input
-              type="text"
-              id="compare-user1"
-              class="vibe-input"
-              placeholder="first github id"
-              spellcheck="false"
-              autocorrect="off"
-              autocapitalize="none"
-              required
-            />
-            <span class="compare-vs gradient-text">VS</span>
-            <input
-              type="text"
-              id="compare-user2"
-              class="vibe-input"
-              placeholder="second github id"
-              spellcheck="false"
-              autocorrect="off"
-              autocapitalize="none"
-              required
-            />
+            <input type="text" id="compare-user1" class="vibe-input standalone-input" placeholder="first github id" spellcheck="false" autocorrect="off" autocapitalize="none" required>
+            <span class="compare-vs mono">VS</span>
+            <input type="text" id="compare-user2" class="vibe-input standalone-input" placeholder="second github id" spellcheck="false" autocorrect="off" autocapitalize="none" required>
           </div>
-          <button type="submit" id="battle-btn" class="btn btn-gradient">
-            battle vibes ⚔️
-          </button>
+          <button type="submit" id="battle-btn" class="btn btn-primary">Battle vibes</button>
         </form>
 
-        <!-- Compare Error / Notification Banner -->
-        <div id="compare-error-banner" class="error-banner vibe-card" hidden>
+        <div id="compare-error-banner" class="error-banner" hidden>
           <p id="compare-error-message" class="error-message"></p>
         </div>
 
-        <!-- 1.2s "FIGHT" Intro Banner (Section 6) -->
         <div id="battle-intro-overlay" class="battle-intro-overlay" hidden>
-          <div class="battle-fight-banner gradient-text">FIGHT ⚔️</div>
+          <div class="battle-fight-banner">FIGHT</div>
         </div>
 
-        <!-- Compare Result View -->
         <div id="compare-result" class="compare-result" hidden>
           <div id="compare-winner-card" class="vibe-card compare-winner-card">
-            <span class="winner-crown">👑</span>
-            <h3 id="compare-winner-title" class="compare-winner-title gradient-text"></h3>
+            <h3 id="compare-winner-title" class="compare-winner-title"></h3>
             <p id="compare-winner-line" class="compare-winner-line"></p>
             <span id="compare-margin-line" class="compare-margin-line"></span>
           </div>
@@ -268,29 +232,25 @@
           </div>
         </div>
 
-        <button id="compare-back-btn" class="btn btn-secondary compare-back-btn" type="button">
-          ← back to vibe check
-        </button>
+        <button id="compare-back-btn" class="btn btn-secondary compare-back-btn" type="button">Back to vibe check</button>
       </div>
     </section>
 
-    <!-- App Footer / Creator Signature -->
     <footer class="app-footer">
-      <p class="footer-sign">crafted by <a href="https://github.com/EL-STRIX" target="_blank" rel="noopener noreferrer" class="gradient-text footer-author">@EL-STRIX</a></p>
+      <p class="footer-sign">
+        Built by <a href="https://github.com/EL-STRIX" target="_blank" rel="noopener noreferrer" class="footer-author">@EL-STRIX</a>
+      </p>
     </footer>
-  </div>
+  </main>
 
-  <!-- High-Resolution 1080x1350 Share Card Canvas (Exact Spec) -->
+  <!-- High-Resolution 1080x1350 Share Card Canvas -->
   <div id="share-card-canvas" class="share-card-canvas rarity-common">
-    <!-- 1. Top label in gradient -->
     <div class="share-card-header">
-      <span class="share-card-badge gradient-text">github vibe check</span>
+      <span class="share-card-badge">github vibe check</span>
     </div>
-
-    <!-- 2. Avatar with gradient ring, then name, then @username on its own line -->
     <div class="share-profile-section">
       <div class="share-avatar-ring">
-        <img id="share-avatar-img" class="share-avatar-img" src="" alt="avatar" />
+        <img id="share-avatar-img" class="share-avatar-img" src="" alt="avatar">
         <div id="share-avatar-fallback" class="share-avatar-fallback"></div>
       </div>
       <div class="share-profile-names">
@@ -298,53 +258,32 @@
         <span id="share-handle" class="share-handle"></span>
       </div>
     </div>
-
-    <!-- 3. Dev title in huge gradient text, centered, on one line -->
     <div class="share-title-box">
-      <h1 id="share-title" class="share-title gradient-text"></h1>
+      <h1 id="share-title" class="share-title"></h1>
     </div>
-
-    <!-- 4. Score as the biggest element with label and aura points -->
     <div class="share-score-container">
       <div class="share-score-row">
         <div class="share-score-giant">
-          <span id="share-score-number" class="share-score-num gradient-text">0</span>
+          <span id="share-score-number" class="share-score-num">0</span>
           <span class="share-score-slash">/100</span>
         </div>
         <div id="share-aura-badge" class="share-aura-pill">+0 aura</div>
       </div>
       <div id="share-score-label" class="share-score-label"></div>
     </div>
-
-    <!-- 5. Archetype line, one small line -->
     <div class="share-archetype-box">
       <span id="share-archetype" class="share-archetype"></span>
     </div>
-
-    <!-- 6. Three stats in a row (stars, commits, streak): labels >= 28px -->
     <div class="share-stats-row">
-      <div class="share-stat-col">
-        <span id="share-stat-stars" class="share-stat-val">0</span>
-        <span class="share-stat-lbl">stars</span>
-      </div>
-      <div class="share-stat-col">
-        <span id="share-stat-commits" class="share-stat-val">0</span>
-        <span class="share-stat-lbl">commits</span>
-      </div>
-      <div class="share-stat-col">
-        <span id="share-stat-streak" class="share-stat-val">0d</span>
-        <span class="share-stat-lbl">streak</span>
-      </div>
+      <div class="share-stat-col"><span id="share-stat-stars" class="share-stat-val">0</span><span class="share-stat-lbl">stars</span></div>
+      <div class="share-stat-col"><span id="share-stat-commits" class="share-stat-val">0</span><span class="share-stat-lbl">commits</span></div>
+      <div class="share-stat-col"><span id="share-stat-streak" class="share-stat-val">0d</span><span class="share-stat-lbl">streak</span></div>
     </div>
-
-    <!-- 7. Verdict in quotes: one short line, large text, max 2 lines -->
     <div class="share-verdict-box">
       <p id="share-verdict" class="share-verdict"></p>
     </div>
-
-    <!-- 8. Footer: real site URL & small built by credit -->
     <div class="share-card-footer">
-      <span id="share-footer-url" class="share-footer-url">check yours at github-vibe-check ✨</span>
+      <span id="share-footer-url" class="share-footer-url">check yours at github-vibe-check</span>
       <span class="share-footer-credit">built by @EL-STRIX</span>
     </div>
   </div>

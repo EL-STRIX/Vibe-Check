@@ -68,7 +68,9 @@ export function initAudio() {
 export function updateSoundIcon() {
   const icon = getEl('sound-icon');
   if (icon) {
-    icon.textContent = soundMuted ? '🔇' : '🔊';
+    icon.innerHTML = soundMuted
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
   }
 }
 
@@ -196,7 +198,9 @@ export function applyTheme(theme) {
   }
   const themeIcon = getEl('theme-icon');
   if (themeIcon) {
-    themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
+    themeIcon.innerHTML = theme === 'dark'
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
   }
 }
 
@@ -408,7 +412,7 @@ export function triggerConfetti() {
       particleCount: 80,
       spread: 70,
       origin: { y: 0.6 },
-      colors: ['#A78BFA', '#F472B6', '#FB923C', '#E9D5FF', '#FDF2F8'],
+      colors: ['#ff4a1f', '#eff0f1', '#d9ccb7', '#ff7b59', '#9c9ea3'],
       ticks: 200,
       disableForReducedMotion: true
     });
@@ -493,7 +497,7 @@ export function renderHeatmap(calendar) {
   chartEl.innerHTML = '';
 
   if (!calendar || calendar.length === 0) {
-    chartEl.innerHTML = '<p class="heatmap-empty-msg">contribution graph unlocks with your github token ✨</p>';
+    chartEl.innerHTML = '<p class="heatmap-empty-msg">contribution graph loads when a github token is configured</p>';
     return;
   }
 
@@ -529,10 +533,10 @@ export function renderHeatmap(calendar) {
       rect.setAttribute('rx', '2');
 
       const count = day.count || 0;
-      let fill = 'var(--heatmap-empty)';
-      if (count >= 8) fill = 'rgba(251, 146, 60, 0.95)';
-      else if (count >= 4) fill = 'rgba(244, 114, 182, 0.75)';
-      else if (count >= 1) fill = 'rgba(167, 139, 250, 0.55)';
+      let fill = 'color-mix(in oklab, var(--ink) 8%, transparent)';
+      if (count >= 8) fill = '#ff4a1f';
+      else if (count >= 4) fill = 'rgba(255, 74, 31, 0.65)';
+      else if (count >= 1) fill = 'rgba(255, 74, 31, 0.35)';
 
       rect.setAttribute('fill', fill);
 
@@ -571,7 +575,7 @@ export function renderTopRepos(repos) {
           ${repo.language || 'Code'}
         </span>
         <span class="repo-stat">
-          ⭐ ${formatNumber(repo.stars || 0)}
+          ${formatNumber(repo.stars || 0)} stars
         </span>
       </div>
     `;
@@ -936,7 +940,7 @@ export async function downloadShareCard() {
   if (!canvasNode) return;
 
   const originalBtnText = shareBtn ? shareBtn.textContent : '';
-  if (shareBtn) shareBtn.textContent = 'generating image... ⏳';
+  if (shareBtn) shareBtn.textContent = 'generating image...';
 
   const { profile = {}, stats = {} } = currentVibeData;
   const analysis = currentAnalysis;
@@ -1021,7 +1025,7 @@ export async function downloadShareCard() {
     const host = (typeof window !== 'undefined' && window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1')
       ? window.location.hostname
       : 'github-vibe-check.vercel.app';
-    shareFooterUrl.textContent = `check yours at ${host} ✨`;
+    shareFooterUrl.textContent = `check yours at ${host}`;
   }
 
   // 2. Set Rarity Tier on the card border
@@ -1160,7 +1164,7 @@ export async function handleCompareSubmit(user1Raw, user2Raw) {
 
   hideCompareError();
   const originalBattleText = battleBtn ? battleBtn.textContent : '';
-  if (battleBtn) battleBtn.textContent = 'battling... ⚔️';
+  if (battleBtn) battleBtn.textContent = 'battling...';
 
   // 1.2s "FIGHT" Intro Banner
   if (introOverlay) introOverlay.hidden = false;
@@ -1228,11 +1232,11 @@ export function renderCompareResults(data1, a1, data2, a2) {
 
   let headerTitle = '';
   if (battle.winner === 1) {
-    headerTitle = `@${name1} wins! 👑`;
+    headerTitle = `@${name1} wins`;
   } else if (battle.winner === 2) {
-    headerTitle = `@${name2} wins! 👑`;
+    headerTitle = `@${name2} wins`;
   } else {
-    headerTitle = "it's a dead tie! 🤝";
+    headerTitle = "it's a dead tie";
   }
 
   if (winnerTitle) winnerTitle.textContent = headerTitle;
@@ -1247,8 +1251,8 @@ export function renderCompareResults(data1, a1, data2, a2) {
       <div class="compare-user-score gradient-text">${a.score}</div>
       <div class="score-label" style="font-size:0.9rem;">${a.label} &bull; ${a.formattedAura} aura</div>
       <div class="compare-user-title gradient-text">${a.title}</div>
-      <div style="font-size:0.8rem; color:var(--muted-text); margin-top:4px;">
-        ⭐ ${formatNumber(data.stats.stars)} &bull; ${formatNumber(data.stats.commits)} commits &bull; ${data.stats.longestStreak}d streak
+      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">
+        ${formatNumber(data.stats.stars)} stars &bull; ${formatNumber(data.stats.commits)} commits &bull; ${data.stats.longestStreak}d streak
       </div>
     </div>
   `;
@@ -1330,7 +1334,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       showScreen('landing');
       if (usernameInput) {
         usernameInput.value = '';
-        usernameInput.placeholder = 'github username or profile url';
+        usernameInput.placeholder = 'github.com/username or @handle';
         usernameInput.focus();
       }
     });
@@ -1348,18 +1352,53 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     shareBtn.addEventListener('click', downloadShareCard);
   }
 
+  const openCompareScreen = () => {
+    hideError();
+    showScreen('compare');
+    if (currentVibeData && compareUser1) {
+      compareUser1.value = currentVibeData.profile.login;
+    }
+    if (compareUser2) {
+      compareUser2.value = '';
+      compareUser2.focus();
+    }
+  };
+
   if (compareBtn) {
-    compareBtn.addEventListener('click', () => {
-      hideError();
-      showScreen('compare');
-      if (currentVibeData && compareUser1) {
-        compareUser1.value = currentVibeData.profile.login;
-      }
-      if (compareUser2) {
-        compareUser2.value = '';
-        compareUser2.focus();
-      }
+    compareBtn.addEventListener('click', openCompareScreen);
+  }
+
+  const heroCompareBtn = getEl('hero-compare-btn');
+  if (heroCompareBtn) {
+    heroCompareBtn.addEventListener('click', openCompareScreen);
+  }
+
+  const titlesCompareBtn = getEl('titles-compare-btn');
+  if (titlesCompareBtn) {
+    titlesCompareBtn.addEventListener('click', openCompareScreen);
+  }
+
+  document.querySelectorAll('[data-open-compare]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      openCompareScreen();
     });
+  });
+
+  const returnToLanding = (e, focusInput = false) => {
+    const landingEl = getEl('screen-landing');
+    if (landingEl && landingEl.hidden) {
+      e.preventDefault();
+      showScreen('landing');
+    }
+    if (focusInput && usernameInput) {
+      setTimeout(() => usernameInput.focus(), 40);
+    }
+  };
+
+  const navBrandLink = getEl('nav-brand-link');
+  if (navBrandLink) {
+    navBrandLink.addEventListener('click', (e) => returnToLanding(e, false));
   }
 
   if (compareForm) {
