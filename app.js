@@ -266,12 +266,6 @@ export function showScreen(screenName) {
       if (document.documentElement) document.documentElement.scrollTop = 0;
       if (document.body) document.body.scrollTop = 0;
     }
-    const profileCard = getEl('profile-card');
-    if (screenName === 'result' && profileCard && typeof profileCard.scrollIntoView === 'function') {
-      try {
-        profileCard.scrollIntoView({ block: 'start', inline: 'nearest' });
-      } catch (_) {}
-    }
   };
 
   snapToTop();
@@ -948,14 +942,22 @@ export async function downloadShareCard() {
   // 1. Populate canvas text fields
   const shareName = getEl('share-name');
   const shareHandle = getEl('share-handle');
+  const shareRarityBadge = getEl('share-rarity-badge');
   const shareTitle = getEl('share-title');
   const shareScoreLabel = getEl('share-score-label');
   const shareScoreNumber = getEl('share-score-number');
   const shareAuraBadge = getEl('share-aura-badge');
   const shareArchetype = getEl('share-archetype');
+  const shareStatRepos = getEl('share-stat-repos');
   const shareStatStars = getEl('share-stat-stars');
   const shareStatCommits = getEl('share-stat-commits');
+  const shareStatPrs = getEl('share-stat-prs');
+  const shareStatFollowers = getEl('share-stat-followers');
   const shareStatStreak = getEl('share-stat-streak');
+  const shareLangBar = getEl('share-lang-bar');
+  const shareLangLegend = getEl('share-lang-legend');
+  const shareTopRepoName = getEl('share-top-repo-name');
+  const shareTopRepoMeta = getEl('share-top-repo-meta');
   const shareVerdict = getEl('share-verdict');
   const shareFooterUrl = getEl('share-footer-url');
   const shareAvatarImg = getEl('share-avatar-img');
@@ -1013,9 +1015,46 @@ export async function downloadShareCard() {
     shareArchetype.textContent = analysis.archetypes?.summaryLine || analysis.archetypes || '';
   }
 
+  if (shareStatRepos) shareStatRepos.textContent = formatNumber(profile.publicRepos || 0);
   if (shareStatStars) shareStatStars.textContent = formatNumber(stats.stars || 0);
   if (shareStatCommits) shareStatCommits.textContent = formatNumber(stats.commits || 0);
+  if (shareStatPrs) shareStatPrs.textContent = formatNumber(stats.prsMerged || 0);
+  if (shareStatFollowers) shareStatFollowers.textContent = formatNumber(profile.followers || 0);
   if (shareStatStreak) shareStatStreak.textContent = `${stats.longestStreak || 0}d`;
+  if (shareRarityBadge) shareRarityBadge.textContent = analysis.rarity || 'Common';
+
+  if (shareLangBar && shareLangLegend) {
+    shareLangBar.innerHTML = '';
+    shareLangLegend.innerHTML = '';
+    const langs = Array.isArray(currentVibeData.languages) ? currentVibeData.languages : [];
+    if (langs.length === 0) {
+      shareLangLegend.innerHTML = '<span style="color:#9a9da3;">no public languages</span>';
+    } else {
+      langs.forEach((lang, idx) => {
+        const color = getLanguageColor(lang.name, idx);
+        const seg = document.createElement('span');
+        seg.style.width = `${lang.percent}%`;
+        seg.style.backgroundColor = color;
+        shareLangBar.appendChild(seg);
+
+        const item = document.createElement('span');
+        item.className = 'share-lang-item';
+        item.innerHTML = `<i class="share-lang-dot" style="background:${color};"></i>${lang.name} <span style="color:#9a9da3;">${lang.percent}%</span>`;
+        shareLangLegend.appendChild(item);
+      });
+    }
+  }
+
+  if (shareTopRepoName && shareTopRepoMeta) {
+    const topRepo = Array.isArray(currentVibeData.topRepos) && currentVibeData.topRepos[0];
+    if (topRepo) {
+      shareTopRepoName.textContent = topRepo.name;
+      shareTopRepoMeta.textContent = `${formatNumber(topRepo.stars || 0)} stars · ${topRepo.language || 'Code'}`;
+    } else {
+      shareTopRepoName.textContent = 'No public repos';
+      shareTopRepoMeta.textContent = '—';
+    }
+  }
 
   if (shareVerdict) {
     shareVerdict.textContent = `"${analysis.verdict || 'shipping code and vibing'}"`;
@@ -1086,14 +1125,14 @@ export async function downloadShareCard() {
   }
 
   try {
-    // Reveal canvasNode at (0, 0) with exact 1080x1350 geometry
+    // Reveal canvasNode off-screen with exact 1080x1350 geometry
     canvasNode.style.display = 'flex';
     canvasNode.style.opacity = '1';
     canvasNode.style.visibility = 'visible';
     canvasNode.style.position = 'fixed';
     canvasNode.style.top = '0';
-    canvasNode.style.left = '0';
-    canvasNode.style.zIndex = '-9999';
+    canvasNode.style.left = '-10000px';
+    canvasNode.style.zIndex = '1';
     canvasNode.style.width = '1080px';
     canvasNode.style.minWidth = '1080px';
     canvasNode.style.maxWidth = '1080px';
@@ -1110,7 +1149,15 @@ export async function downloadShareCard() {
         height: 1350,
         canvasWidth: 1080,
         canvasHeight: 1350,
-        pixelRatio: 1
+        pixelRatio: 1,
+        backgroundColor: '#141517',
+        style: {
+          position: 'static',
+          left: '0',
+          top: '0',
+          transform: 'none',
+          margin: '0'
+        }
       });
 
       const link = document.createElement('a');
@@ -1400,6 +1447,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (navBrandLink) {
     navBrandLink.addEventListener('click', (e) => returnToLanding(e, false));
   }
+
+  document.querySelectorAll('.quick-handle-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const handle = btn.getAttribute('data-handle');
+      if (!handle) return;
+      if (usernameInput) usernameInput.value = handle;
+      handleCheckVibe(handle);
+    });
+  });
 
   if (compareForm) {
     compareForm.addEventListener('submit', (e) => {
