@@ -65,6 +65,9 @@ vibe-check/
 ├── api/
 │   └── vibe.js          # Serverless API: fetches & aggregates GitHub REST & GraphQL data
 ├── Docs/                # Project specifications and logic documentation
+├── tests/
+│   └── vibe.test.mjs    # Automated unit & integration tests (node --test)
+├── favicon.svg          # App icon
 ├── index.html           # Single-page UI containing all screens and canvas exporter
 ├── style.css            # Design tokens, themes (dark/light), animations & sleek scrollbars
 ├── app.js               # Client controller: navigation, state, audio, and share card export
@@ -87,10 +90,18 @@ GitHub, then Settings, Developer settings, Personal access tokens, Tokens (class
 git clone https://github.com/<your-username>/github-vibe-check.git
 cd github-vibe-check
 echo "GITHUB_TOKEN=your_token_here" > .env.local
-npx vercel dev
+node server.js
+```
+
+Open `http://localhost:3000` in your browser (or use `npx vercel dev`).
+
+**3. Run tests**
+
+```bash
+node --test
 ```
  
-**3. Deploy**
+**4. Deploy**
  
 1. Push the project to a GitHub repository.
 2. Import it into Vercel. Leave build settings empty.

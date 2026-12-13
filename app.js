@@ -13,10 +13,13 @@ let loadingInterval = null;
 let lastAttemptedUser = '';
 let currentVibeData = null;
 let currentAnalysis = null;
+let activeLookupController = null;
+let activeBattleController = null;
+let isExportingCard = false;
+const countUpFrames = new WeakMap();
+const reactionHistory = new Set();
 const THEME_STORAGE_KEY = 'vibe-check-theme';
-const SECRETS_STORAGE_KEY = 'vibe-secrets-found';
 const SOUND_STORAGE_KEY = 'vibe-sound-muted';
-const TOTAL_SECRETS = 5;
 
 let audioCtx = null;
 let soundMuted = false;
@@ -212,37 +215,7 @@ export function toggleTheme() {
   playPop();
 }
 
-// --- 3. SECRETS TRACKER ---
-export function getDiscoveredSecrets() {
-  if (typeof localStorage === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(SECRETS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-export function recordSecretFound(title) {
-  if (typeof localStorage === 'undefined' || !title) return;
-  const list = getDiscoveredSecrets();
-  if (!list.includes(title)) {
-    list.push(title);
-    localStorage.setItem(SECRETS_STORAGE_KEY, JSON.stringify(list));
-  }
-  updateSecretsUI();
-}
-
-export function updateSecretsUI() {
-  const list = getDiscoveredSecrets();
-  const count = list.length;
-  const text = `secrets found: ${count}/${TOTAL_SECRETS}`;
-
-  const resultText = getEl('secrets-progress-text');
-  if (resultText) resultText.textContent = text;
-}
-
-// --- 4. NAVIGATION & SCREENS ---
+// --- 3. NAVIGATION & SCREENS ---
 export function showScreen(screenName) {
   if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
@@ -278,17 +251,19 @@ export function showScreen(screenName) {
   }
 }
 
-// Clean and normalize username input (removes @, accepts URLs)
+// Clean and normalize username input (removes @, extracts owner from profile/repo URLs)
 export function cleanInputUsername(raw) {
   if (!raw || typeof raw !== 'string') return '';
   let cleaned = raw.trim();
 
-  // If pasted profile link (e.g., https://github.com/octocat or github.com/octocat/)
-  if (cleaned.includes('github.com') || cleaned.includes('/')) {
-    cleaned = cleaned.split('?')[0].split('#')[0];
-    cleaned = cleaned.replace(/\/+$/, '');
-    const parts = cleaned.split('/');
-    cleaned = parts[parts.length - 1];
+  // If pasted GitHub link (e.g., https://github.com/octocat/repo -> octocat)
+  cleaned = cleaned.split('?')[0].split('#')[0].replace(/\/+$/, '');
+  if (/github\.com/i.test(cleaned)) {
+    const match = cleaned.match(/github\.com\/([^/]+)/i);
+    cleaned = match ? match[1] : '';
+  } else if (cleaned.includes('/')) {
+    const parts = cleaned.split('/').filter(Boolean);
+    cleaned = parts[0] || '';
   }
 
   // Remove leading @
@@ -334,7 +309,7 @@ export function formatNumber(num) {
   if (num === null || num === undefined) return '0';
   const n = Number(num);
   if (isNaN(n)) return '0';
-  if (n >= 1_000_000) {
+  if (n >= 999_950) {
     const formatted = (n / 1_000_000).toFixed(1).replace(/\.0$/, '');
     return `${formatted}M`;
   }
@@ -348,6 +323,11 @@ export function formatNumber(num) {
 // Count-up animation for numbers (under 0.8s)
 export function animateCountUp(element, target, duration = 600, isFormatted = false) {
   if (!element) return;
+  const prevFrame = countUpFrames.get(element);
+  if (prevFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(prevFrame);
+    countUpFrames.delete(element);
+  }
   const targetNum = Number(target) || 0;
   if (targetNum <= 0) {
     element.textContent = isFormatted ? formatNumber(0) : '0';
@@ -361,12 +341,13 @@ export function animateCountUp(element, target, duration = 600, isFormatted = fa
     const current = Math.round(targetNum * ease);
     element.textContent = isFormatted ? formatNumber(current) : current;
     if (progress < 1) {
-      requestAnimationFrame(update);
+      countUpFrames.set(element, requestAnimationFrame(update));
     } else {
+      countUpFrames.delete(element);
       element.textContent = isFormatted ? formatNumber(targetNum) : targetNum;
     }
   }
-  requestAnimationFrame(update);
+  countUpFrames.set(element, requestAnimationFrame(update));
 }
 
 // Loading Animation
@@ -471,14 +452,23 @@ export function renderLanguageBar(languages) {
     segment.title = `${lang.name}: ${lang.percent}%`;
     barEl.appendChild(segment);
 
-    // Legend item
+    // Legend item (safe DOM construction prevents XSS on language strings)
     const item = document.createElement('div');
     item.className = 'legend-item';
-    item.innerHTML = `
-      <span class="lang-dot" style="background-color:${color};"></span>
-      <span class="lang-name">${lang.name}</span>
-      <span class="lang-pct">${lang.percent}%</span>
-    `;
+
+    const dot = document.createElement('span');
+    dot.className = 'lang-dot';
+    dot.style.backgroundColor = color;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'lang-name';
+    nameSpan.textContent = lang.name;
+
+    const pctSpan = document.createElement('span');
+    pctSpan.className = 'lang-pct';
+    pctSpan.textContent = `${lang.percent}%`;
+
+    item.append(dot, nameSpan, pctSpan);
     legendEl.appendChild(item);
   });
 }
@@ -561,48 +551,29 @@ export function renderTopRepos(repos) {
     const color = getLanguageColor(repo.language || 'Plain Text', idx);
     const item = document.createElement('div');
     item.className = 'repo-item';
-    item.innerHTML = `
-      <span class="repo-title" title="${repo.name}">${repo.name}</span>
-      <div class="repo-meta">
-        <span class="repo-stat">
-          <span class="lang-dot" style="background-color:${color};"></span>
-          ${repo.language || 'Code'}
-        </span>
-        <span class="repo-stat">
-          ${formatNumber(repo.stars || 0)} stars
-        </span>
-      </div>
-    `;
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'repo-title';
+    titleSpan.title = repo.name || '';
+    titleSpan.textContent = repo.name || '';
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'repo-meta';
+
+    const langStat = document.createElement('span');
+    langStat.className = 'repo-stat';
+    const dot = document.createElement('span');
+    dot.className = 'lang-dot';
+    dot.style.backgroundColor = color;
+    langStat.append(dot, document.createTextNode(repo.language || 'Code'));
+
+    const starsStat = document.createElement('span');
+    starsStat.className = 'repo-stat';
+    starsStat.textContent = `${formatNumber(repo.stars || 0)} stars`;
+
+    metaDiv.append(langStat, starsStat);
+    item.append(titleSpan, metaDiv);
     listEl.appendChild(item);
-  });
-}
-
-// Stagger Card Slide Up Animation
-export function animateCards() {
-  const container = getEl('result-container');
-  if (!container) return;
-
-  const prefersReducedMotion = typeof window !== 'undefined' &&
-    window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const cards = container.querySelectorAll('.vibe-card');
-  cards.forEach((card, index) => {
-    card.classList.remove('card-animate');
-    if (card.id === 'profile-card') {
-      card.style.opacity = '1';
-      card.style.visibility = 'visible';
-      card.style.transform = 'none';
-      return;
-    }
-    if (prefersReducedMotion) {
-      card.style.opacity = '1';
-      card.style.transform = 'none';
-      return;
-    }
-    void card.offsetWidth; // Reflow
-    card.style.animationDelay = `${index * 0.06}s`;
-    card.classList.add('card-animate');
   });
 }
 
@@ -772,8 +743,15 @@ export function renderFullResult(data) {
   currentVibeData = data;
   renderBasicResult(data);
 
+  // Keep reaction history bounded so lines stay fresh across repeated checks
+  while (reactionHistory.size > 12) {
+    const oldest = reactionHistory.values().next().value;
+    if (oldest === undefined) break;
+    reactionHistory.delete(oldest);
+  }
+
   // Run Reaction Engine
-  const analysis = analyzeProfile(data);
+  const analysis = analyzeProfile(data, 'Medium', reactionHistory);
   currentAnalysis = analysis;
 
   // 1. Rarity Badges & Card Glow
@@ -791,12 +769,7 @@ export function renderFullResult(data) {
     rarityBadge.textContent = analysis.rarity;
   }
 
-  // 2. Secret Title Unlock Record
-  if (analysis.isSecret) {
-    recordSecretFound(analysis.title);
-  }
-
-  // 3. Dev Title, Score Ring, Aura & Archetype
+  // 2. Dev Title, Score Ring, Aura & Archetype
   const scoreLabelEl = getEl('score-label');
   const devTitleEl = getEl('dev-title');
   const auraBadge = getEl('aura-points-badge');
@@ -837,9 +810,6 @@ export function renderFullResult(data) {
     dailyVibeText.textContent = analysis.dailyVibe;
   }
 
-  // Staggered card animation
-  animateCards();
-
   // 10. Audio & Confetti by Tier / Secret
   triggerHaptic(40);
 
@@ -873,16 +843,22 @@ export async function handleCheckVibe(rawInput) {
     return;
   }
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     showError("you're offline. touch grass, then come back", true);
     triggerInputShake("you're offline. touch grass, then come back");
     return;
   }
 
+  if (activeLookupController) {
+    activeLookupController.abort();
+  }
+  const controller = new AbortController();
+  activeLookupController = controller;
+
   startLoading();
 
   try {
-    const res = await fetch(`/api/vibe?user=${encodeURIComponent(username)}`);
+    const res = await fetch(`/api/vibe?user=${encodeURIComponent(username)}`, { signal: controller.signal });
     const contentType = res.headers.get('content-type') || '';
 
     // If served via static Live Server (port 5500) where /api/vibe is missing
@@ -895,13 +871,14 @@ export async function handleCheckVibe(rawInput) {
     }
 
     const data = await res.json();
+    if (controller.signal.aborted) return;
     stopLoading();
 
     if (!res.ok || data.error) {
       showScreen('landing');
       if (data.error === 'not_found') {
-        triggerInputShake("this id doesn't exist. did you make it up? 💀 try again");
-        showError("this id doesn't exist. did you make it up? 💀 try again", false);
+        triggerInputShake("this id doesn't exist. did you make it up? try again");
+        showError("this id doesn't exist. did you make it up? try again", false);
       } else {
         triggerInputShake("github is tired rn, try again in a minute");
         showError("github is tired rn, try again in a minute", true);
@@ -913,31 +890,41 @@ export async function handleCheckVibe(rawInput) {
     showScreen('result');
     renderFullResult(data);
   } catch (err) {
+    if (err && err.name === 'AbortError') return;
     stopLoading();
     showScreen('landing');
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       triggerInputShake("you're offline. touch grass, then come back");
       showError("you're offline. touch grass, then come back", true);
     } else {
       triggerInputShake("github is tired rn, try again in a minute");
       showError("github is tired rn, try again in a minute", true);
     }
+  } finally {
+    if (activeLookupController === controller) {
+      activeLookupController = null;
+    }
   }
 }
 
 // --- SHARE CARD DOWNLOAD (1080 x 1350 PNG) ---
 export async function downloadShareCard() {
-  if (!currentVibeData || !currentAnalysis) return;
+  if (!currentVibeData || !currentAnalysis || isExportingCard) return;
   const shareBtn = getEl('share-btn');
   const canvasNode = getEl('share-card-canvas');
   if (!canvasNode) return;
 
+  isExportingCard = true;
   const originalBtnText = shareBtn ? shareBtn.textContent : '';
-  if (shareBtn) shareBtn.textContent = 'generating image...';
+  if (shareBtn) {
+    shareBtn.disabled = true;
+    shareBtn.textContent = 'generating image...';
+  }
 
-  const { profile = {}, stats = {} } = currentVibeData;
-  const analysis = currentAnalysis;
+  try {
+    const { profile = {}, stats = {} } = currentVibeData;
+    const analysis = currentAnalysis;
 
   // 1. Populate canvas text fields
   const shareName = getEl('share-name');
@@ -1039,7 +1026,13 @@ export async function downloadShareCard() {
 
         const item = document.createElement('span');
         item.className = 'share-lang-item';
-        item.innerHTML = `<i class="share-lang-dot" style="background:${color};"></i>${lang.name} <span style="color:#9a9da3;">${lang.percent}%</span>`;
+        const dot = document.createElement('i');
+        dot.className = 'share-lang-dot';
+        dot.style.background = color;
+        const pct = document.createElement('span');
+        pct.style.color = '#9a9da3';
+        pct.textContent = `${lang.percent}%`;
+        item.append(dot, document.createTextNode(`${lang.name} `), pct);
         shareLangLegend.appendChild(item);
       });
     }
@@ -1084,47 +1077,46 @@ export async function downloadShareCard() {
     } catch (_) {}
   }
 
-  // 5. Attempt to load avatar as local data URL to prevent canvas cross-origin taint
-  let avatarLoaded = false;
-  if (profile.avatar) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-      const imgRes = await fetch(profile.avatar, { signal: controller.signal });
-      clearTimeout(timeoutId);
+    // Attempt to load avatar as local data URL to prevent canvas cross-origin taint
+    let avatarLoaded = false;
+    if (profile.avatar) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        const imgRes = await fetch(profile.avatar, { signal: controller.signal });
+        clearTimeout(timeoutId);
 
-      if (imgRes.ok) {
-        const blob = await imgRes.blob();
-        const dataUrl = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
-        });
-
-        if (dataUrl && shareAvatarImg) {
-          await new Promise((resolve) => {
-            shareAvatarImg.onload = () => {
-              avatarLoaded = true;
-              resolve();
-            };
-            shareAvatarImg.onerror = () => resolve();
-            shareAvatarImg.src = dataUrl;
+        if (imgRes.ok) {
+          const blob = await imgRes.blob();
+          const dataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
           });
+
+          if (dataUrl && shareAvatarImg) {
+            await new Promise((resolve) => {
+              shareAvatarImg.onload = () => {
+                avatarLoaded = true;
+                resolve();
+              };
+              shareAvatarImg.onerror = () => resolve();
+              shareAvatarImg.src = dataUrl;
+            });
+          }
         }
-      }
-    } catch (_) {}
-  }
+      } catch (_) {}
+    }
 
-  if (avatarLoaded && shareAvatarImg) {
-    shareAvatarImg.style.display = 'block';
-    if (shareAvatarFallback) shareAvatarFallback.style.display = 'none';
-  } else {
-    if (shareAvatarImg) shareAvatarImg.style.display = 'none';
-    if (shareAvatarFallback) shareAvatarFallback.style.display = 'flex';
-  }
+    if (avatarLoaded && shareAvatarImg) {
+      shareAvatarImg.style.display = 'block';
+      if (shareAvatarFallback) shareAvatarFallback.style.display = 'none';
+    } else {
+      if (shareAvatarImg) shareAvatarImg.style.display = 'none';
+      if (shareAvatarFallback) shareAvatarFallback.style.display = 'flex';
+    }
 
-  try {
     // Reveal canvasNode off-screen with exact 1080x1350 geometry
     canvasNode.style.display = 'flex';
     canvasNode.style.opacity = '1';
@@ -1169,8 +1161,12 @@ export async function downloadShareCard() {
   } catch (err) {
     console.error('Failed to generate share image:', err);
   } finally {
+    isExportingCard = false;
     canvasNode.style.display = 'none';
-    if (shareBtn) shareBtn.textContent = originalBtnText;
+    if (shareBtn) {
+      shareBtn.disabled = false;
+      shareBtn.textContent = originalBtnText;
+    }
   }
 }
 
@@ -1209,6 +1205,12 @@ export async function handleCompareSubmit(user1Raw, user2Raw) {
     return;
   }
 
+  if (activeBattleController) {
+    activeBattleController.abort();
+  }
+  const controller = new AbortController();
+  activeBattleController = controller;
+
   hideCompareError();
   const originalBattleText = battleBtn ? battleBtn.textContent : '';
   if (battleBtn) battleBtn.textContent = 'battling...';
@@ -1222,8 +1224,8 @@ export async function handleCompareSubmit(user1Raw, user2Raw) {
 
   try {
     const [res1, res2] = await Promise.all([
-      fetch(`/api/vibe?user=${encodeURIComponent(user1)}`),
-      fetch(`/api/vibe?user=${encodeURIComponent(user2)}`)
+      fetch(`/api/vibe?user=${encodeURIComponent(user1)}`, { signal: controller.signal }),
+      fetch(`/api/vibe?user=${encodeURIComponent(user2)}`, { signal: controller.signal })
     ]);
 
     const contentType1 = res1.headers.get('content-type') || '';
@@ -1234,30 +1236,40 @@ export async function handleCompareSubmit(user1Raw, user2Raw) {
     }
 
     const [data1, data2] = await Promise.all([res1.json(), res2.json()]);
+    if (controller.signal.aborted) return;
 
     if (!res1.ok || data1.error) {
-      showCompareError(`@${user1} doesn't exist. did you make it up? 💀`);
+      showCompareError(data1.error === 'not_found'
+        ? `@${user1} doesn't exist. did you make it up?`
+        : 'github is tired rn, try again in a minute');
       return;
     }
     if (!res2.ok || data2.error) {
-      showCompareError(`@${user2} doesn't exist. did you make it up? 💀`);
+      showCompareError(data2.error === 'not_found'
+        ? `@${user2} doesn't exist. did you make it up?`
+        : 'github is tired rn, try again in a minute');
       return;
     }
 
-    const a1 = analyzeProfile(data1);
-    const a2 = analyzeProfile(data2);
+    const a1 = analyzeProfile(data1, 'Medium', reactionHistory);
+    const a2 = analyzeProfile(data2, 'Medium', reactionHistory);
 
     // Ensure intro overlay stays visible for at least 1200ms
     const elapsed = Date.now() - startTime;
     if (elapsed < 1200) {
       await new Promise(r => setTimeout(r, 1200 - elapsed));
     }
+    if (controller.signal.aborted) return;
 
     if (introOverlay) introOverlay.hidden = true;
     renderCompareResults(data1, a1, data2, a2);
   } catch (err) {
+    if (err && err.name === 'AbortError') return;
     showCompareError('github is tired rn, try again in a minute');
   } finally {
+    if (activeBattleController === controller) {
+      activeBattleController = null;
+    }
     if (introOverlay) introOverlay.hidden = true;
     if (battleBtn) battleBtn.textContent = originalBattleText;
   }
@@ -1290,22 +1302,49 @@ export function renderCompareResults(data1, a1, data2, a2) {
   if (winnerLine) winnerLine.textContent = battle.reason;
   if (marginLineEl) marginLineEl.textContent = battle.marginLine;
 
-  const buildUserCard = (data, a, isWinner) => `
-    <div class="compare-user-card-inner ${isWinner ? 'is-winner' : ''}">
-      <img class="compare-user-avatar" src="${data.profile.avatar || ''}" alt="${data.profile.login}" onerror="this.style.display='none'" />
-      <h4 class="compare-user-name">${data.profile.name || data.profile.login}</h4>
-      <span class="compare-user-handle">@${data.profile.login}</span>
-      <div class="compare-user-score gradient-text">${a.score}</div>
-      <div class="score-label" style="font-size:0.9rem;">${a.label} &bull; ${a.formattedAura} aura</div>
-      <div class="compare-user-title gradient-text">${a.title}</div>
-      <div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">
-        ${formatNumber(data.stats.stars)} stars &bull; ${formatNumber(data.stats.commits)} commits &bull; ${data.stats.longestStreak}d streak
-      </div>
-    </div>
-  `;
+  const buildUserCard = (data, a, isWinner) => {
+    const inner = document.createElement('div');
+    inner.className = `compare-user-card-inner ${isWinner ? 'is-winner' : ''}`;
 
-  card1.innerHTML = buildUserCard(data1, a1, battle.winner === 1);
-  card2.innerHTML = buildUserCard(data2, a2, battle.winner === 2);
+    const avatar = document.createElement('img');
+    avatar.className = 'compare-user-avatar';
+    avatar.src = data.profile.avatar || '';
+    avatar.alt = data.profile.login || '';
+    avatar.addEventListener('error', () => { avatar.style.display = 'none'; });
+
+    const nameEl = document.createElement('h4');
+    nameEl.className = 'compare-user-name';
+    nameEl.textContent = data.profile.name || data.profile.login;
+
+    const handleEl = document.createElement('span');
+    handleEl.className = 'compare-user-handle';
+    handleEl.textContent = `@${data.profile.login}`;
+
+    const scoreEl = document.createElement('div');
+    scoreEl.className = 'compare-user-score';
+    scoreEl.textContent = String(a.score);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'score-label';
+    metaEl.style.fontSize = '0.9rem';
+    metaEl.textContent = `${a.label} · ${a.formattedAura} aura`;
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'compare-user-title';
+    titleEl.textContent = a.title;
+
+    const statsEl = document.createElement('div');
+    statsEl.style.fontSize = '0.8rem';
+    statsEl.style.color = 'var(--muted)';
+    statsEl.style.marginTop = '4px';
+    statsEl.textContent = `${formatNumber(data.stats.stars)} stars · ${formatNumber(data.stats.commits)} commits · ${data.stats.longestStreak}d streak`;
+
+    inner.append(avatar, nameEl, handleEl, scoreEl, metaEl, titleEl, statsEl);
+    return inner;
+  };
+
+  card1.replaceChildren(buildUserCard(data1, a1, battle.winner === 1));
+  card2.replaceChildren(buildUserCard(data2, a2, battle.winner === 2));
 
   card1.classList.toggle('is-winner', battle.winner === 1);
   card2.classList.toggle('is-winner', battle.winner === 2);
@@ -1355,18 +1394,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     });
   }
 
-  // Form Submissions
-  const submitBtn = getEl('submit-btn');
-  if (submitBtn) {
-    submitBtn.addEventListener('click', (e) => {
-      const value = usernameInput?.value?.trim();
-      if (value) {
-        e.preventDefault();
-        handleCheckVibe(value);
-      }
-    });
-  }
-
+  // Form Submission
   if (vibeForm) {
     vibeForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1375,13 +1403,26 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     });
   }
 
+  const cancelPendingRequests = () => {
+    if (activeLookupController) {
+      activeLookupController.abort();
+      activeLookupController = null;
+      stopLoading();
+    }
+    if (activeBattleController) {
+      activeBattleController.abort();
+      activeBattleController = null;
+    }
+  };
+
   if (tryAnotherBtn) {
     tryAnotherBtn.addEventListener('click', () => {
+      cancelPendingRequests();
       hideError();
       showScreen('landing');
       if (usernameInput) {
         usernameInput.value = '';
-        usernameInput.placeholder = 'github.com/username or @handle';
+        usernameInput.placeholder = 'github id or profile url';
         usernameInput.focus();
       }
     });
@@ -1400,6 +1441,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }
 
   const openCompareScreen = () => {
+    cancelPendingRequests();
     hideError();
     showScreen('compare');
     if (currentVibeData && compareUser1) {
@@ -1433,6 +1475,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   });
 
   const returnToLanding = (e, focusInput = false) => {
+    cancelPendingRequests();
     const landingEl = getEl('screen-landing');
     if (landingEl && landingEl.hidden) {
       e.preventDefault();
@@ -1468,6 +1511,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
   if (compareBackBtn) {
     compareBackBtn.addEventListener('click', () => {
+      cancelPendingRequests();
       if (currentVibeData) {
         showScreen('result');
       } else {
@@ -1481,9 +1525,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     history.scrollRestoration = 'manual';
   }
 
-  // Initialize Audio, Theme, and Secrets UI
+  // Initialize Audio and Theme
   initAudio();
   initTheme();
-  updateSecretsUI();
   showScreen('landing');
 }
